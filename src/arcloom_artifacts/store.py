@@ -5,13 +5,16 @@ from __future__ import annotations
 import difflib
 import json
 import sqlite3
+import time
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from hashlib import sha256
 from pathlib import Path
 from typing import Optional, Union
+from uuid import uuid4
 
+from .backends import BlobBackend
 from .merge import Conflict, combine, common_parent
 
 
@@ -54,6 +57,11 @@ CREATE TABLE IF NOT EXISTS branches (
     tenant TEXT NOT NULL, doc TEXT NOT NULL, name TEXT NOT NULL, head INTEGER NOT NULL,
     PRIMARY KEY (tenant,doc,name)
 );
+CREATE TABLE IF NOT EXISTS catalog (id INTEGER PRIMARY KEY, backend TEXT NOT NULL, namespace TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS uploads (
+    tenant TEXT NOT NULL, digest TEXT NOT NULL, actor TEXT NOT NULL, created REAL NOT NULL,
+    PRIMARY KEY (tenant,digest)
+);
 CREATE TABLE IF NOT EXISTS objects (
     tenant TEXT NOT NULL, digest TEXT NOT NULL, body BLOB,
     PRIMARY KEY (tenant,digest)
@@ -88,14 +96,26 @@ def _ref(row: sqlite3.Row) -> ArtifactRef:
 class ArtifactStore:
     """Bind a catalog to an application-authenticated tenant and actor."""
 
-    def __init__(self, path: Path, *, tenant_id: str, actor: str):
+    def __init__(self, path: Path, *, tenant_id: str, actor: str, backend: Optional[BlobBackend] = None):
         _require_names(tenant_id, actor)
+        self.backend = backend
         self.tenant_id = tenant_id
         self.actor = actor
         self.path = Path(path).resolve()
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with closing(sqlite3.connect(self.path, timeout=10)) as db:
             db.executescript(SCHEMA)
+        backend_id = backend.identity if backend is not None else "sqlite"
+        _require_names(backend_id)
+        with self._transaction(write=True) as db:
+            if db.execute("SELECT 1 FROM objects LIMIT 1").fetchone() and not db.execute("SELECT 1 FROM catalog").fetchone():
+                db.execute("INSERT INTO catalog VALUES (1, 'sqlite', ?)", (uuid4().hex,))
+            db.execute("INSERT OR IGNORE INTO catalog VALUES (1,?,?)", (backend_id, uuid4().hex))
+            row = db.execute("SELECT * FROM catalog WHERE id=1").fetchone()
+            if row["backend"] != backend_id:
+                raise ValueError("This catalog belongs to another storage backend")
+            scope = (row["namespace"] + tenant_id).encode("utf-8")
+            self._prefix = sha256(scope).hexdigest()[:32] + "/"
 
     @contextmanager
     def _transaction(self, *, write=False):
@@ -166,9 +186,54 @@ class ArtifactStore:
             self._access(db, artifact_id)
             return self._get(db, artifact_id, version)
 
+    def _reserve(self, digest):
+        if self.backend is None:
+            return
+        with self._transaction(write=True) as db:
+            if not db.execute("SELECT 1 FROM objects WHERE tenant=? AND digest=?",
+                              (self.tenant_id, digest)).fetchone():
+                db.execute("INSERT OR IGNORE INTO uploads VALUES (?,?,?,?)",
+                           (self.tenant_id, digest, self.actor, time.time()))
+
+    def _store(self, db, digest, data):
+        key = (self.tenant_id, digest)
+        if self.backend is None:
+            db.execute("INSERT OR IGNORE INTO objects VALUES (?,?,?)", (*key, data))
+            return
+        if db.execute("SELECT 1 FROM objects WHERE tenant=? AND digest=?", key).fetchone():
+            return
+        if not db.execute("SELECT 1 FROM uploads WHERE tenant=? AND digest=?", key).fetchone():
+            raise Conflict("Upload reservation expired; retry the save")
+        self.backend.put(self._prefix + digest, data)
+        db.execute("INSERT INTO objects VALUES (?,?,NULL)", key)
+        db.execute("DELETE FROM uploads WHERE tenant=? AND digest=?", key)
+
+    def collect_garbage(self, *, min_age_seconds: int = 86400, dry_run: bool = True) -> list[str]:
+        """List or remove this actor's abandoned external uploads. Keep every committed revision."""
+        if type(min_age_seconds) is not int or min_age_seconds < 0:
+            raise ValueError("Expected a nonnegative retention period")
+        if self.backend is None:
+            return []
+        with self._transaction(write=not dry_run) as db:
+            rows = db.execute(
+                """SELECT digest FROM uploads u WHERE tenant=? AND actor=? AND created<=?
+                   AND NOT EXISTS (SELECT 1 FROM objects o WHERE o.tenant=u.tenant AND o.digest=u.digest)
+                   ORDER BY digest""",
+                (self.tenant_id, self.actor, time.time() - min_age_seconds),
+            )
+            digests = [row["digest"] for row in rows]
+            if not dry_run:
+                for digest in digests:
+                    self.backend.delete(self._prefix + digest)
+                    db.execute("DELETE FROM uploads WHERE tenant=? AND digest=?", (self.tenant_id, digest))
+            return digests
+
     def _load(self, db, ref):
-        data = db.execute("SELECT body FROM objects WHERE tenant=? AND digest=?",
-                          (self.tenant_id, ref.sha256)).fetchone()[0]
+        if self.backend is None:
+            data = db.execute("SELECT body FROM objects WHERE tenant=? AND digest=?",
+                              (self.tenant_id, ref.sha256)).fetchone()[0]
+        else:
+            data = self.backend.get(self._prefix + ref.sha256)
         if sha256(data).hexdigest() != ref.sha256:
             raise OSError("Artifact integrity check failed")
         return data
@@ -270,6 +335,7 @@ class ArtifactStore:
         rollback = restored.version if restored else None
         other = merged.version if merged else None
         signature = json.dumps([doc, branch, parent, digest, source, media_type, rollback, other])
+        self._reserve(digest)
         with self._transaction(write=True) as db:
             if base:
                 self._access(db, doc, "write")
@@ -296,7 +362,7 @@ class ArtifactStore:
                 "SELECT COALESCE(MAX(version),0)+1 FROM revisions WHERE tenant=? AND doc=?",
                 (self.tenant_id, doc),
             ).fetchone()[0]
-            db.execute("INSERT OR IGNORE INTO objects VALUES (?,?,?)", (self.tenant_id, digest, data))
+            self._store(db, digest, data)
             db.execute(
                 """INSERT INTO revisions(tenant,doc,version,digest,branch,parent,merged_from,restored_from,
                    author,created_at,source,run_id,size,operation,signature) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",

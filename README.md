@@ -34,3 +34,9 @@ with TemporaryDirectory() as folder:
 `store.fork(first, "review")` 从指定稿件开分支，`store.update(first, content, branch="review")` 在该分支保存。版号在同一文档内全局递增。`store.merge(current, reviewed)` 以两份固定引用为父版本，推进主线，保留审阅分支。
 
 两边都修改了文本时，按共同祖先做逐行三方合并。修改重叠或两边都改了二进制内容时会抛出 `Conflict`，由调用者核对后用 `resolved=` 提交选定的完整内容。合并与回滚同样检查当前分支版本。
+
+## 正文存储
+
+默认 BLOB 和修订记录在同一个 SQLite 事务中提交。需要分开存储时，新建目录库并传入 `backend=FileBackend(Path("results/blobs"))` 或 `backend=S3Backend(client, "bucket")`。S3 客户端和凭据由调用方管理。目录库绑定后端标识。正文按租户与 SHA-256 去重，读取时重新校验。
+
+`collect_garbage()` 默认只列出当前身份超过一天的未提交上传。确认后可传 `dry_run=False` 清理。写入中断时由预先登记的上传记录追踪残留对象。已提交的历史版本始终保留，保护检查点和分支引用。外部存储写入期间持有目录库写事务，适用于单机低并发场景。
