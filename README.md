@@ -28,3 +28,9 @@ with TemporaryDirectory() as folder:
 每次提交都以调用者读到的版本为依据。另一位作者已更新同一分支时抛出 `Conflict`。使用同一个 `operation_id` 和相同内容重试会取回原引用，重复键搭配不同输入会报错。回滚会创建新的提交。
 
 应用根据已认证的身份绑定 `tenant_id` 和 `actor`。文档创建者可以用 `grant("report", "reviewer", "read")`、`grant("report", "editor", "write")` 和 `revoke` 管理授权。授权覆盖整份文档及历史。对数据库文件及存储端的直接访问由部署环境管理。
+
+## 分支与合并
+
+`store.fork(first, "review")` 从指定稿件开分支，`store.update(first, content, branch="review")` 在该分支保存。版号在同一文档内全局递增。`store.merge(current, reviewed)` 以两份固定引用为父版本，推进主线，保留审阅分支。
+
+两边都修改了文本时，按共同祖先做逐行三方合并。修改重叠或两边都改了二进制内容时会抛出 `Conflict`，由调用者核对后用 `resolved=` 提交选定的完整内容。合并与回滚同样检查当前分支版本。

@@ -12,12 +12,10 @@ from hashlib import sha256
 from pathlib import Path
 from typing import Optional, Union
 
+from .merge import Conflict, combine, common_parent
+
 
 Content = Union[str, bytes]
-
-
-class Conflict(ValueError):
-    """The caller's revision or operation key conflicts with committed data."""
 
 
 @dataclass(frozen=True)
@@ -224,6 +222,40 @@ class ArtifactStore:
         """Restore the target content as a new revision on the chosen branch."""
         return self._commit(base.artifact_id, base, self.read(target), branch, "rollback",
                             run_id, operation_id, restored=target)
+
+    def fork(self, base: ArtifactRef, name: str) -> ArtifactRef:
+        """Point a new branch at an existing version without copying the content."""
+        _require_names(name)
+        with self._transaction(write=True) as db:
+            self._access(db, base.artifact_id, "write")
+            self._check(db, base, base.artifact_id)
+            inserted = db.execute("INSERT OR IGNORE INTO branches VALUES (?,?,?,?)",
+                                  (self.tenant_id, base.artifact_id, name, base.version))
+            if not inserted.rowcount and self._head(db, base.artifact_id, name) != base:
+                raise Conflict("Branch name already points to a different version")
+        return base
+
+    def merge(self, base: ArtifactRef, other: ArtifactRef, *, branch: str = "main",
+              resolved: Optional[Content] = None, run_id: Optional[str] = None,
+              operation_id: Optional[str] = None) -> ArtifactRef:
+        """Merge two exact revisions. Provide resolved content for conflicts and binary files."""
+        doc = base.artifact_id
+        with self._transaction() as db:
+            media_type = self._access(db, doc, "write")
+            self._check(db, base, doc)
+            self._check(db, other, doc)
+            if resolved is None:
+                rows = db.execute(
+                    "SELECT version,parent,merged_from FROM revisions WHERE tenant=? AND doc=?",
+                    (self.tenant_id, doc),
+                )
+                graph = {row["version"]: (row["parent"], row["merged_from"]) for row in rows}
+                ancestor = common_parent(graph, base.version, other.version)
+                original = self._get(db, doc, ancestor)
+                resolved = combine(
+                    self._load(db, original), self._load(db, base), self._load(db, other), media_type,
+                )
+        return self._commit(doc, base, resolved, branch, "merge", run_id, operation_id, merged=other)
 
     def _commit(self, doc, base, content, branch, source, run_id, operation_id, *,
                 media_type=None, restored=None, merged=None):
