@@ -1,0 +1,30 @@
+# arcloom-artifacts
+
+为文档和二进制文件保留不可变版本。需要 Python 3.9+，默认正文、元数据和版本索引保存在一个 SQLite 文件里。假设内核已检出到同级目录。
+
+```shell
+python -m pip install ../arcloom .
+python -m unittest discover -s tests -v
+```
+
+```python
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from arcloom_artifacts import ArtifactStore
+
+with TemporaryDirectory() as folder:
+    store = ArtifactStore(Path(folder) / "docs.sqlite", tenant_id="team", actor="author")
+    first = store.create("report", "# 报告\n", source="outline")
+    second = store.update(first, "# 报告\n增加数据。\n", source="review")
+    print(store.diff(first, second))
+    third = store.rollback(second, first)
+    assert store.read_text(third) == store.read_text(first)
+    assert len(store.history("report")) == 3
+```
+
+`create` 接收 UTF-8 文本或原始字节。`head` 读取分支当前版本，`read(ref)` 取回指定版本的字节。`read_text` 和 `diff` 适用于 UTF-8 文本。`history` 按版本号列出全部提交，包含作者、来源、运行 ID、时间和父版本。
+
+每次提交都以调用者读到的版本为依据。另一位作者已更新同一分支时抛出 `Conflict`。使用同一个 `operation_id` 和相同内容重试会取回原引用，重复键搭配不同输入会报错。回滚会创建新的提交。
+
+应用根据已认证的身份绑定 `tenant_id` 和 `actor`。文档创建者可以用 `grant("report", "reviewer", "read")`、`grant("report", "editor", "write")` 和 `revoke` 管理授权。授权覆盖整份文档及历史。对数据库文件及存储端的直接访问由部署环境管理。
