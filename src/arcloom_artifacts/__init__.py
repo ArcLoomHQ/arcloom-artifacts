@@ -1,6 +1,13 @@
 """Versioned artifacts for ArcLoom."""
 
 from .backends import BlobBackend, FileBackend, S3Backend
-from .store import ArtifactRef, ArtifactStore, Conflict, Revision
+from .merge import Conflict
+from .plugins import SERVICE, store_plugin, writer
+from .store import ArtifactRef, ArtifactStore, Revision
 
-__all__ = ["ArtifactRef", "ArtifactStore", "BlobBackend", "Conflict", "FileBackend", "Revision", "S3Backend"]
+CHECKPOINT_TYPES = (ArtifactRef,)
+
+__all__ = [
+    "ArtifactRef", "ArtifactStore", "BlobBackend", "CHECKPOINT_TYPES", "Conflict",
+    "FileBackend", "Revision", "S3Backend", "SERVICE", "store_plugin", "writer",
+]

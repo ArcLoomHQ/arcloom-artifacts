@@ -248,6 +248,10 @@ class ArtifactStore:
     def read_text(self, ref: ArtifactRef) -> str:
         return self.read(ref).decode("utf-8")
 
+    def media_type(self, artifact_id: str) -> str:
+        with self._transaction() as db:
+            return self._access(db, artifact_id)
+
     def history(self, artifact_id: str) -> list[Revision]:
         with self._transaction() as db:
             media_type = self._access(db, artifact_id)
