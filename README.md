@@ -2,7 +2,7 @@
 
 为文档和二进制产物保存不可变版本、访问范围和内容摘要。
 
-**Python 3.9+** · [版本 0.1.0](pyproject.toml) · [源码](src/) · [ArcLoom 内核](https://github.com/ArcLoomHQ/arcloom) · [Apache-2.0](LICENSE)
+**Python 3.9+** · [版本 0.1.1](pyproject.toml) · [源码](src/) · [ArcLoom 内核](https://github.com/ArcLoomHQ/arcloom) · [Apache-2.0](LICENSE)
 
 ## 安装
 
@@ -38,6 +38,10 @@ with TemporaryDirectory() as folder:
 ```
 
 ## 使用说明
+
+### 工作稿、交付与补偿
+
+`Draft.start(store, base, "work")` 创建独立分支。将每次写入的版本引用和稳定 operation 一起保存，重启后按相同分支重建 Draft。edit 仅替换唯一 Markdown ATX 标题下、下一个标题前的正文，不解析 Word、表格或嵌套块。publish 要求已审核版本仍是草稿头，并用原主线版本做乐观并发校验。compensate 追加恢复版本。完整对照见 [工作区测试](tests/test_workspace.py)。
 
 为文档和二进制文件保留不可变版本。需要 Python 3.9+，默认正文、元数据和版本索引保存在一个 SQLite 文件里。假设内核已检出到同级目录。
 

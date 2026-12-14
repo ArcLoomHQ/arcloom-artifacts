@@ -57,7 +57,7 @@ def _setup_writer(ctx: PluginContext) -> None:
             raise ToolFailure("invalid_arguments") from error
         return asdict(ref)
 
-    ctx.add_tool(Tool(SAVE_MARKDOWN, "save-markdown@1", execute))
+    ctx.add_tool(Tool(SAVE_MARKDOWN, "save-markdown@1", execute, effect="idempotent"))
 
 
 writer = Plugin("artifact-writer", "0.1.0", _setup_writer, requires=(SERVICE,))
