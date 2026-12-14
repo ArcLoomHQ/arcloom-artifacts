@@ -64,6 +64,53 @@ class Draft:
         replacement = paragraph.rstrip("\r\n") + sep
         return self.save(expected, text[:start] + replacement + text[end:], operation=operation)
 
+    def edit_cell(self, expected, heading, row, column, value, *, operation):
+        """Edit one simple Markdown pipe table by first-column key and header."""
+        if not all(isinstance(item, str) and item.strip() for item in (row, column, value)):
+            raise ValueError("Expected nonempty table address and content")
+        if any(ch in value for ch in "|\r\n`") or value != value.strip():
+            raise ValueError("Expected a single cell")
+        text = self.store.read_text(expected)
+        start, end = sections(text)[heading]
+        lines = text[start:end].splitlines(keepends=True)
+        table = []
+        fence = None
+        for n, line in enumerate(lines):
+            marker = re.match(r"^ {0,3}(`{3,}|~{3,})", line)
+            if marker:
+                token = marker[1]
+                if fence is None:
+                    fence = token
+                elif token[0] == fence[0] and len(token) >= len(fence):
+                    fence = None
+            stripped = line.strip()
+            if fence or not (stripped.startswith("|") and stripped.endswith("|")):
+                continue
+            if "\\|" in stripped or "`" in stripped or (table and table[-1][0] != n - 1):
+                raise ValueError("Expected one contiguous plain text table")
+            table.append((n, [cell.strip() for cell in stripped[1:-1].split("|")]))
+        if len(table) < 3 or any(len(fields) != len(table[0][1]) for _, fields in table):
+            raise ValueError("Malformed table")
+        headers = table[0][1]
+        if (len(set(headers)) != len(headers) or column not in headers[1:] or
+                any(not re.fullmatch(":?-{3,}:?", item) for item in table[1][1])):
+            raise ValueError("Invalid table header")
+        matches = [n for n, cells in table[2:] if cells[0] == row]
+        if len(matches) != 1:
+            raise ValueError("Missing or ambiguous row")
+        n = matches[0]
+        parts = lines[n].split("|")
+        index = headers.index(column) + 1
+        old = parts[index]
+        left = len(old) - len(old.lstrip())
+        right = len(old.rstrip()) if old.strip() else len(old)
+        parts[index] = old[:left] + value + old[right:]
+        lines[n] = "|".join(parts)
+        try:
+            return self.save(expected, text[:start] + "".join(lines) + text[end:], operation=operation)
+        except Conflict as error:
+            raise Conflict(f"Review cell {heading} / {row} / {column} before saving") from error
+
     def publish(self, approved, *, operation):
         if approved.artifact_id != self.base.artifact_id or self.head() != approved:
             raise Conflict("Review the current draft before publishing")

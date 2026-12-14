@@ -2,7 +2,7 @@
 
 为文档和二进制产物保存不可变版本、访问范围和内容摘要。
 
-**Python 3.9+** · [版本 0.1.4](pyproject.toml) · [源码](src/) · [ArcLoom 内核](https://github.com/ArcLoomHQ/arcloom) · [Apache-2.0](LICENSE)
+**Python 3.9+** · [版本 0.1.5](pyproject.toml) · [源码](src/) · [ArcLoom 内核](https://github.com/ArcLoomHQ/arcloom) · [Apache-2.0](LICENSE)
 
 ## 安装
 
@@ -104,6 +104,8 @@ python examples/document_agent.py history
 前三步保存三版正文，第四步确认 v3 并清空当前检查点。最后一步仍能读取三份稿件。`Workflow(checkpoint_types=CHECKPOINT_TYPES)` 让持久化组件识别 `ArtifactRef`。检查点通过固定引用恢复上次内容。若编辑者已经推进主线，新写入会收到冲突，可由应用选择重新读取或从原稿开分支。
 
 [完整示例](examples/document_agent.py)使用 `ToolInvocation.operation_id` 处理写入重试。在文档已提交、工具回执尚未记录时，使用相同操作键和相同内容会返回原来的引用。仅对具备这种幂等性的工具声明 `repeatable_tools`。传入的事件载荷和任务仍可能包含用户输入，应用应按自己的数据保留策略保存。
+
+`draft.edit_cell(head, "# 汇总", "运费", "金额", "12", operation="rev2")` 按章节、首列键和列标题更新一个 Markdown 表格单元。保留其他单元、引用和原始换行。每节只处理一个带外侧竖线的普通文本表格。重复行键、转义竖线、行内代码和陈旧版本需先人工处理。发生冲突时按返回的单元地址复查最新版本。
 
 ## 测试与验证
 
