@@ -2,7 +2,7 @@
 
 为文档和二进制产物保存不可变版本、访问范围和内容摘要。
 
-**Python 3.9+** · [版本 0.1.2](pyproject.toml) · [源码](src/) · [ArcLoom 内核](https://github.com/ArcLoomHQ/arcloom) · [Apache-2.0](LICENSE)
+**Python 3.9+** · [版本 0.1.3](pyproject.toml) · [源码](src/) · [ArcLoom 内核](https://github.com/ArcLoomHQ/arcloom) · [Apache-2.0](LICENSE)
 
 ## 安装
 
@@ -38,6 +38,10 @@ with TemporaryDirectory() as folder:
 ```
 
 ## 使用说明
+
+### 传输大对象
+
+[分片接口](src/arcloom_artifacts/multipart.py) 使用应用已经配置好的 S3Backend。`begin(backend, key, file)` 为唯一的目标键创建 Ticket。将它存入受保护的任务记录。`resume(backend, ticket, file)` 重查本地摘要、列出服务端已有分片，只复用匹配分片，完成后流式核对全文。若完成回执丢失，先调用 verify 核对目标内容。明确丢弃时可调用 abort。使用不同的桶或命名空间、本地文件发生变化时会拒绝继续。这里是独立的对象传输接口，文档分支的发布仍应使用 ArtifactStore。已用本机 MinIO 测试 8 MiB 传输中断和恢复，云服务权限与成本需另验。
 
 ### 工作稿、交付与补偿
 
