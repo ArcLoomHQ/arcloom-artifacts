@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "arcloom-artifacts"
-version = "0.1.3"
+version = "0.1.4"
 description = "Immutable text and binary revisions with scoped access for ArcLoom."
 readme = "README.md"
 requires-python = ">=3.9"

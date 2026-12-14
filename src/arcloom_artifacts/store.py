@@ -306,7 +306,7 @@ class ArtifactStore:
 
     def merge(self, base: ArtifactRef, other: ArtifactRef, *, branch: str = "main",
               resolved: Optional[Content] = None, run_id: Optional[str] = None,
-              operation_id: Optional[str] = None) -> ArtifactRef:
+              operation_id: Optional[str] = None, source_branch: Optional[str] = None) -> ArtifactRef:
         """Merge two exact revisions. Provide resolved content for conflicts and binary files."""
         doc = base.artifact_id
         with self._transaction() as db:
@@ -324,10 +324,11 @@ class ArtifactStore:
                 resolved = combine(
                     self._load(db, original), self._load(db, base), self._load(db, other), media_type,
                 )
-        return self._commit(doc, base, resolved, branch, "merge", run_id, operation_id, merged=other)
+        return self._commit(doc, base, resolved, branch, "merge", run_id, operation_id, merged=other,
+                            source_branch=source_branch)
 
     def _commit(self, doc, base, content, branch, source, run_id, operation_id, *,
-                media_type=None, restored=None, merged=None):
+                media_type=None, restored=None, merged=None, source_branch=None):
         _require_names(doc, branch, source)
         if operation_id is not None:
             _require_names(operation_id)
@@ -356,6 +357,8 @@ class ArtifactStore:
                     if prior["signature"] != signature:
                         raise Conflict("Operation already used with different input")
                     return _ref(prior)
+            if source_branch is not None and self._head(db, doc, source_branch) != merged:
+                raise Conflict("Review branch advanced before publication")
             if base is None:
                 if db.execute("SELECT 1 FROM documents WHERE tenant=? AND doc=?", (self.tenant_id, doc)).fetchone():
                     raise Conflict("Artifact already exists")

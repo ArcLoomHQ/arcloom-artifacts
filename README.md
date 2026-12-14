@@ -2,7 +2,7 @@
 
 为文档和二进制产物保存不可变版本、访问范围和内容摘要。
 
-**Python 3.9+** · [版本 0.1.3](pyproject.toml) · [源码](src/) · [ArcLoom 内核](https://github.com/ArcLoomHQ/arcloom) · [Apache-2.0](LICENSE)
+**Python 3.9+** · [版本 0.1.4](pyproject.toml) · [源码](src/) · [ArcLoom 内核](https://github.com/ArcLoomHQ/arcloom) · [Apache-2.0](LICENSE)
 
 ## 安装
 
@@ -38,6 +38,10 @@ with TemporaryDirectory() as folder:
 ```
 
 ## 使用说明
+
+### 分页草稿与人工审阅
+
+[Manuscript](src/arcloom_artifacts/workspace.py) 接收草稿、待保存的页、幂等索引回调和流程版本。每页在独立草稿分支保存，暂停时保留页码和版本。document.review 事件必须携带正确的 version、sha256 与 decision，可选择 edit、reject、approve。编辑后须重新确认，发布事务会再次核对草稿分支是否移动。索引写入抛出 OSError 时，以 index.retry 唤醒，仅重做这一项。调用方必须在交给宿主之前验证审批人的身份和权限。见[完整回归](tests/test_manuscript.py)。
 
 ### 传输大对象
 
