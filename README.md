@@ -2,7 +2,7 @@
 
 为文档和二进制产物保存不可变版本、访问范围和内容摘要。
 
-**Python 3.9+** · [版本 0.1.1](pyproject.toml) · [源码](src/) · [ArcLoom 内核](https://github.com/ArcLoomHQ/arcloom) · [Apache-2.0](LICENSE)
+**Python 3.9+** · [版本 0.1.2](pyproject.toml) · [源码](src/) · [ArcLoom 内核](https://github.com/ArcLoomHQ/arcloom) · [Apache-2.0](LICENSE)
 
 ## 安装
 

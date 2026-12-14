@@ -4,13 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "arcloom-artifacts"
-version = "0.1.1"
+version = "0.1.2"
 description = "Immutable text and binary revisions with scoped access for ArcLoom."
 readme = "README.md"
 requires-python = ">=3.9"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
-dependencies = ["arcloom>=0.1.7,<0.2"]
+dependencies = ["arcloom>=0.1.8,<0.2"]
 
 [project.optional-dependencies]
 durable = ["arcloom-durable>=0.1,<0.2"]
@@ -20,3 +20,6 @@ artifact-writer = "arcloom_artifacts:writer"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.uv]
+cache-keys = [{ file = "pyproject.toml" }, { file = "README.md" }, { file = "LICENSE" }, { file = "src/**/*.py" }, { file = "src/**/*.html" }, { file = "src/**/*.md" }]
